@@ -88,7 +88,7 @@ import java.util.zip.ZipFile
 object GuestDex {
 
     /** Bump when the rewrite rules or the cache layout change. */
-    private const val CACHE_VERSION = 27
+    private const val CACHE_VERSION = 28
 
     private const val CACHE_MARKER = ".ok"
     private const val DEX_CLASS_LOADER_CLASS = "Ldalvik/system/DexClassLoader;"
@@ -124,6 +124,8 @@ object GuestDex {
 
     private const val CONNECTIVITY_MANAGER_CLASS = "Landroid/net/ConnectivityManager;"
     private const val GUEST_CONNECTIVITY = "Ldev/armbat/GuestConnectivity;"
+	private const val USER_MANAGER_CLASS = "Landroid/os/UserManager;"
+    private const val GUEST_USER_MANAGER = "Ldev/armbat/GuestUserManager;"
 
     /**
      * Play services is not bundled: these descriptors only match guest
@@ -356,6 +358,7 @@ object GuestDex {
                     ENVIRONMENT_CLASS,
                     DEX_CLASS_LOADER_CLASS,
                     CONNECTIVITY_MANAGER_CLASS,
+					USER_MANAGER_CLASS,
                     DISPLAY_CLASS,
                     EGL10_CLASS,
                     EGL11_CLASS,
@@ -477,6 +480,7 @@ object GuestDex {
                         connectivityQuery(instruction)?.let { return it }
                         tlsProtocols(instruction)?.let { return it }
                         displayRotation(instruction)?.let { return it }
+						applicationRestrictions(instruction)?.let { return it }
                         playServices(instruction)?.let { return it }
                         adNetwork(instruction)?.let { return it }
                         redirect(instruction)?.let { return it }
@@ -1319,6 +1323,28 @@ object GuestDex {
      * receiver is ignored and typed as Object, so this package does not need
      * the Play services jar to name it.
      */
+	 private fun applicationRestrictions(instruction: Instruction): Instruction? {
+    val reference = (instruction as? ReferenceInstruction)?.reference
+        as? MethodReference ?: return null
+
+    if (reference.definingClass != USER_MANAGER_CLASS ||
+        reference.name != "getApplicationRestrictions" ||
+        reference.parameterTypes.size != 1 ||
+        reference.parameterTypes[0].toString() != "Ljava/lang/String;" ||
+        reference.returnType.toString() != "Landroid/os/Bundle;"
+    ) {
+        return null
+    }
+
+    val target = ImmutableMethodReference(
+        GUEST_USER_MANAGER,
+        "getApplicationRestrictions",
+        listOf("Ljava/lang/Object;", "Ljava/lang/String;"),
+        "Landroid/os/Bundle;",
+    )
+
+    return asStatic(instruction, target)
+	 }
     private fun playServices(instruction: Instruction): Instruction? {
         val reference = (instruction as? ReferenceInstruction)?.reference
             as? MethodReference ?: return null
